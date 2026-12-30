@@ -91,13 +91,6 @@
 
     <!-- Main Radar Stage -->
     <main id="radar-stage" class="radar-stage">
-      <div class="radar-rings" aria-hidden="true">
-        <span class="radar-ring r1"></span>
-        <span class="radar-ring r2"></span>
-        <span class="radar-ring r3"></span>
-        <span class="radar-ring r4"></span>
-      </div>
-
       <!-- Global drop hint banner -->
       <div id="drop-banner" class="drop-banner hidden" aria-live="polite"></div>
 
@@ -113,13 +106,23 @@
 
       <!-- You Hub at radar center -->
       <footer class="you-hub">
-        <div class="you-avatar" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M5 12.55a11 11 0 0 1 14.08 0"/>
-            <path d="M1.42 9a16 16 0 0 1 21.16 0"/>
-            <path d="M8.53 16.11a6 6 0 0 1 6.95 0"/>
-            <line x1="12" y1="20" x2="12.01" y2="20"/>
-          </svg>
+        <div class="you-avatar-anchor">
+          <div class="radar-rings" aria-hidden="true">
+            <span class="radar-ring r1"></span>
+            <span class="radar-ring r2"></span>
+            <span class="radar-ring r3"></span>
+            <span class="radar-ring r4"></span>
+            <span class="radar-ring r5"></span>
+            <span class="radar-ring r6"></span>
+          </div>
+          <div class="you-avatar" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M5 12.55a11 11 0 0 1 14.08 0"/>
+              <path d="M1.42 9a16 16 0 0 1 21.16 0"/>
+              <path d="M8.53 16.11a6 6 0 0 1 6.95 0"/>
+              <line x1="12" y1="20" x2="12.01" y2="20"/>
+            </svg>
+          </div>
         </div>
         <div class="you-meta">
           <div class="you-name-row">
