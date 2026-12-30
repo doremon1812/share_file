@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pairdrop-vn-v4';
+const CACHE_NAME = 'pairdrop-vn-v5';
 const APP_SHELL = [
   '/',
   '/index.html',
