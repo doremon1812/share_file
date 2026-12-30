@@ -73,7 +73,7 @@ describe('src/signaling.js WebSocket protocol', () => {
   });
 
   async function startServer(customConfig = {}) {
-    appServer = createAppServer({ port: 0, trustProxy: true, ...customConfig });
+    appServer = createAppServer({ port: 0, trustProxy: true, roomsFile: null, ...customConfig });
     await new Promise((resolve) => appServer.server.listen(0, '127.0.0.1', resolve));
     const { port } = appServer.server.address();
     return `ws://127.0.0.1:${port}/ws`;

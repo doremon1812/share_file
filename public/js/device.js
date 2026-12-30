@@ -1,5 +1,49 @@
 const NAME_KEY = 'pd.name';
+const NAME_COOKIE = 'pd_name';
 const THEME_KEY = 'pd.theme';
+
+function readCookie(name) {
+  try {
+    if (typeof document === 'undefined' || !document.cookie) return '';
+    const prefix = `${name}=`;
+    for (const part of document.cookie.split(';')) {
+      const trimmed = part.trim();
+      if (trimmed.startsWith(prefix)) {
+        return decodeURIComponent(trimmed.slice(prefix.length)).trim();
+      }
+    }
+  } catch {}
+  return '';
+}
+
+function writeCookie(name, value) {
+  try {
+    if (typeof document === 'undefined') return;
+    const maxAge = 60 * 60 * 24 * 365; // 1 year
+    document.cookie = `${name}=${encodeURIComponent(value)}; Max-Age=${maxAge}; Path=/; SameSite=Lax`;
+  } catch {}
+}
+
+function hashFingerprint(str) {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(16).toUpperCase().padStart(8, '0').slice(0, 4);
+}
+
+function getDeviceLabel(deviceInfo) {
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+  if (/iPhone/i.test(ua)) return 'iPhone';
+  if (/iPad/i.test(ua) || (/Macintosh/i.test(ua) && typeof navigator !== 'undefined' && navigator.maxTouchPoints > 1)) return 'iPad';
+  if (/SM-[A-Z0-9]+|Samsung/i.test(ua)) return 'Samsung';
+  if (/Android/i.test(ua)) return 'Android';
+  if (/Windows/i.test(ua)) return 'Windows';
+  if (/Mac OS X/i.test(ua)) return 'Mac';
+  if (/Linux/i.test(ua)) return 'Linux';
+  return deviceInfo?.os && deviceInfo.os !== 'Unknown OS' ? deviceInfo.os : 'Device';
+}
 
 export function detectDevice() {
   const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
@@ -41,20 +85,46 @@ export function generateId() {
 
 export function getSavedName() {
   try {
-    return (localStorage.getItem(NAME_KEY) || '').trim();
-  } catch {
-    return '';
+    const ls = (localStorage.getItem(NAME_KEY) || '').trim();
+    if (ls) {
+      writeCookie(NAME_COOKIE, ls);
+      return ls;
+    }
+  } catch {}
+  const ck = readCookie(NAME_COOKIE);
+  if (ck) {
+    try {
+      localStorage.setItem(NAME_KEY, ck);
+    } catch {}
+    return ck;
   }
+  return '';
 }
 
 export function saveName(name) {
+  const clean = String(name || '').trim().slice(0, 40);
+  if (!clean) return '';
   try {
-    const clean = String(name || '').trim().slice(0, 40);
-    if (clean) localStorage.setItem(NAME_KEY, clean);
-    return clean;
-  } catch {
-    return String(name || '').trim().slice(0, 40);
-  }
+    localStorage.setItem(NAME_KEY, clean);
+  } catch {}
+  writeCookie(NAME_COOKIE, clean);
+  return clean;
+}
+
+export function getOrCreateFixedDeviceName(deviceInfo) {
+  const existing = getSavedName();
+  if (existing) return existing;
+
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+  const lang = typeof navigator !== 'undefined' ? (navigator.language || '') : '';
+  const cores = typeof navigator !== 'undefined' ? String(navigator.hardwareConcurrency || '') : '';
+  const scr = typeof screen !== 'undefined' ? `${screen.width}x${screen.height}` : '';
+  const tz = (() => {
+    try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { return ''; }
+  })();
+  const suffix = hashFingerprint(`${ua}|${lang}|${cores}|${scr}|${tz}`);
+  const fixedName = `${getDeviceLabel(deviceInfo)}-${suffix}`;
+  return saveName(fixedName);
 }
 
 export function getSavedTheme() {

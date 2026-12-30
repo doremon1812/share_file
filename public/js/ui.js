@@ -13,7 +13,6 @@ const DEVICE_ICONS = {
   tablet: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>`
 };
 
-const CHAT_ICON = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>`;
 const FILE_ICON = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>`;
 
 export class UIController {
@@ -21,7 +20,6 @@ export class UIController {
     this.handlers = handlers;
     this.selectedPeerIds = new Set();
     this.filePickerPeerIds = [];
-    this.textTargetPeerIds = [];
     this.activeOffer = null;
     this.offerCountdownTimer = null;
     this.receivedObjectUrls = [];
@@ -44,9 +42,7 @@ export class UIController {
       youDeviceSub: document.getElementById('you-device-sub'),
       btnRename: document.getElementById('btn-rename'),
       btnRooms: document.getElementById('btn-rooms'),
-      btnEmptyRooms: document.getElementById('btn-empty-rooms'),
       roomCountBadge: document.getElementById('room-count-badge'),
-      btnInstall: document.getElementById('btn-install'),
       btnLang: document.getElementById('btn-lang'),
       langLabel: document.getElementById('lang-label'),
       btnTheme: document.getElementById('btn-theme'),
@@ -56,7 +52,6 @@ export class UIController {
       selectionBar: document.getElementById('selection-bar'),
       selectionCount: document.getElementById('selection-count'),
       btnSendSelectedFiles: document.getElementById('btn-send-selected-files'),
-      btnSendSelectedText: document.getElementById('btn-send-selected-text'),
       btnSelectAll: document.getElementById('btn-select-all'),
       btnClearSelection: document.getElementById('btn-clear-selection'),
       emptyState: document.getElementById('empty-state'),
@@ -98,16 +93,6 @@ export class UIController {
       btnStopCamera: document.getElementById('btn-stop-camera'),
       modalActiveRooms: document.getElementById('modal-active-rooms'),
 
-      // Text modals
-      modalSendText: document.getElementById('modal-send-text'),
-      sendTextTitle: document.getElementById('send-text-title'),
-      formSendText: document.getElementById('form-send-text'),
-      inputSendText: document.getElementById('input-send-text'),
-      modalRecvText: document.getElementById('modal-recv-text'),
-      recvTextTitle: document.getElementById('recv-text-title'),
-      recvTextContent: document.getElementById('recv-text-content'),
-      btnCopyRecvText: document.getElementById('btn-copy-recv-text'),
-
       // Offer & Received modals
       modalOffer: document.getElementById('modal-offer'),
       offerTitle: document.getElementById('offer-title'),
@@ -119,6 +104,8 @@ export class UIController {
       modalReceived: document.getElementById('modal-received'),
       receivedTitle: document.getElementById('received-title'),
       receivedFileList: document.getElementById('received-file-list'),
+      btnShareReceived: document.getElementById('btn-share-received'),
+      btnDownloadSingle: document.getElementById('btn-download-single'),
       btnDownloadZip: document.getElementById('btn-download-zip')
     };
   }
@@ -140,7 +127,7 @@ export class UIController {
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
         let closedAny = false;
-        ['modal-rename', 'modal-room', 'modal-send-text', 'modal-recv-text', 'modal-received'].forEach((id) => {
+        ['modal-rename', 'modal-room', 'modal-received'].forEach((id) => {
           const el = document.getElementById(id);
           if (el && !el.classList.contains('hidden')) {
             this.closeModal(id);
@@ -172,10 +159,8 @@ export class UIController {
     });
 
     this.el.btnRooms.addEventListener('click', () => this.openRoomModal('create'));
-    this.el.btnEmptyRooms.addEventListener('click', () => this.openRoomModal('create'));
     this.el.btnTheme.addEventListener('click', () => this.handlers.onToggleTheme?.());
     this.el.btnLang.addEventListener('click', () => this.handlers.onToggleLang?.());
-    this.el.btnInstall.addEventListener('click', () => this.handlers.onInstallPwa?.());
 
     // File picker
     this.el.filePicker.addEventListener('change', () => {
@@ -191,11 +176,6 @@ export class UIController {
       if (!this.selectedPeerIds.size) return;
       this.filePickerPeerIds = Array.from(this.selectedPeerIds);
       this.el.filePicker.click();
-    });
-
-    this.el.btnSendSelectedText.addEventListener('click', () => {
-      if (!this.selectedPeerIds.size) return;
-      this.openSendTextModal(Array.from(this.selectedPeerIds));
     });
 
     this.el.btnSelectAll.addEventListener('click', () => {
@@ -295,27 +275,6 @@ export class UIController {
       }
     });
 
-    // Send text form
-    this.el.formSendText.addEventListener('submit', (e) => {
-      e.preventDefault();
-      const text = this.el.inputSendText.value.trim();
-      if (!text || !this.textTargetPeerIds.length) return;
-      this.handlers.onSendText?.([...this.textTargetPeerIds], text);
-      this.el.inputSendText.value = '';
-      this.closeModal('modal-send-text');
-    });
-
-    this.el.inputSendText.addEventListener('keydown', (e) => {
-      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-        this.el.formSendText.requestSubmit();
-      }
-    });
-
-    this.el.btnCopyRecvText.addEventListener('click', async () => {
-      await copyToClipboard(this.el.recvTextContent.textContent || '');
-      this.showToast(t('copied'));
-    });
-
     // Offer actions
     this.el.btnOfferAccept.addEventListener('click', () => {
       const offer = this.activeOffer;
@@ -327,6 +286,19 @@ export class UIController {
       const offer = this.activeOffer;
       this.clearIncomingOffer();
       offer?.decline();
+    });
+
+    // Native Share / Save (great for iOS Photos & Files)
+    this.el.btnShareReceived.addEventListener('click', async () => {
+      if (!this.receivedFiles.length || typeof navigator.share !== 'function') return;
+      try {
+        const shareFiles = this.receivedFiles.map(
+          (f) => new File([f.blob], f.name, { type: f.mime || 'application/octet-stream' })
+        );
+        if (navigator.canShare && navigator.canShare({ files: shareFiles })) {
+          await navigator.share({ files: shareFiles, title: t('appTitle') });
+        }
+      } catch {}
     });
 
     // ZIP download
@@ -468,10 +440,6 @@ export class UIController {
     this.el.langLabel.textContent = getLang().toUpperCase();
   }
 
-  setInstallVisible(visible) {
-    this.el.btnInstall.classList.toggle('hidden', !visible);
-  }
-
   renderActiveRooms(rooms) {
     // rooms: Array<{ code, hasPassword }>
     const count = rooms.length;
@@ -538,6 +506,7 @@ export class UIController {
     }
 
     this.el.emptyState.classList.toggle('hidden', peersMap.size > 0);
+    this.el.peersGrid.classList.toggle('multi-peers', peersMap.size >= 2);
     this._syncSelectionUI();
   }
 
@@ -547,23 +516,15 @@ export class UIController {
     card.dataset.peerId = peer.id;
     card.title = t('peerClickHint');
 
-    const selectBadge = document.createElement('span');
-    selectBadge.className = 'peer-select-badge';
-    selectBadge.setAttribute('aria-hidden', 'true');
-    selectBadge.textContent = '✓';
-
-    const msgBtn = document.createElement('button');
-    msgBtn.type = 'button';
-    msgBtn.className = 'peer-msg-btn';
-    msgBtn.title = t('sendText');
-    msgBtn.setAttribute('aria-label', t('sendText'));
-    msgBtn.innerHTML = CHAT_ICON;
-    msgBtn.addEventListener('click', (e) => {
+    const selectBtn = document.createElement('button');
+    selectBtn.type = 'button';
+    selectBtn.className = 'peer-select-badge';
+    selectBtn.title = t('toggleSelectPeer');
+    selectBtn.setAttribute('aria-label', t('toggleSelectPeer'));
+    selectBtn.textContent = '✓';
+    selectBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      const targets = this.selectedPeerIds.has(peer.id)
-        ? Array.from(this.selectedPeerIds)
-        : [peer.id];
-      this.openSendTextModal(targets, refs.nameEl.textContent);
+      this.togglePeerSelection(peer.id);
     });
 
     const avatarWrap = document.createElement('div');
@@ -622,15 +583,37 @@ export class UIController {
     });
 
     progressBox.append(progressText, progressBar, cancelBtn);
-    card.append(selectBadge, msgBtn, avatarWrap, nameEl, subEl, badgesEl, progressBox);
+    card.append(selectBtn, avatarWrap, nameEl, subEl, badgesEl, progressBox);
 
-    // Click -> Shift+Click toggles multi-select; normal click sends to selected group if inside it, else to this peer only
+    // Click -> Shift+Click (PC) or Long-press (Phone) or Checkbox button toggles multi-select;
+    // Normal tap/click sends files to selected group if inside it, else to this peer only
     let longPressTimer = null;
     let longPressed = false;
+
+    card.addEventListener('touchstart', (e) => {
+      if (e.target.closest('.peer-select-badge') || e.target.closest('.peer-cancel-btn')) return;
+      longPressed = false;
+      longPressTimer = setTimeout(() => {
+        longPressed = true;
+        this.togglePeerSelection(peer.id);
+        if (typeof navigator.vibrate === 'function') {
+          try { navigator.vibrate(18); } catch {}
+        }
+      }, 420);
+    }, { passive: true });
+
+    const cancelLongPress = () => {
+      clearTimeout(longPressTimer);
+      longPressTimer = null;
+    };
+    card.addEventListener('touchend', cancelLongPress);
+    card.addEventListener('touchmove', cancelLongPress);
+    card.addEventListener('touchcancel', cancelLongPress);
 
     card.addEventListener('click', (e) => {
       if (longPressed) {
         longPressed = false;
+        e.preventDefault();
         return;
       }
       if (e.shiftKey) {
@@ -643,32 +626,6 @@ export class UIController {
         : [peer.id];
       this.el.filePicker.click();
     });
-
-    // Right click -> send text (to selected group if inside it, else this peer)
-    card.addEventListener('contextmenu', (e) => {
-      e.preventDefault();
-      const targets = this.selectedPeerIds.has(peer.id)
-        ? Array.from(this.selectedPeerIds)
-        : [peer.id];
-      this.openSendTextModal(targets, nameEl.textContent);
-    });
-
-    // Long press on touch -> send text
-    card.addEventListener('touchstart', () => {
-      longPressed = false;
-      longPressTimer = setTimeout(() => {
-        longPressed = true;
-        const targets = this.selectedPeerIds.has(peer.id)
-          ? Array.from(this.selectedPeerIds)
-          : [peer.id];
-        this.openSendTextModal(targets, nameEl.textContent);
-      }, 520);
-    }, { passive: true });
-
-    const cancelLongPress = () => clearTimeout(longPressTimer);
-    card.addEventListener('touchend', cancelLongPress);
-    card.addEventListener('touchmove', cancelLongPress);
-    card.addEventListener('touchcancel', cancelLongPress);
 
     // Drag & drop directly onto peer card
     card.addEventListener('dragover', (e) => {
@@ -840,49 +797,6 @@ export class UIController {
     this.el.cameraPreviewBox.classList.add('hidden');
   }
 
-  openSendTextModal(peerIds, peerName) {
-    const targets = Array.isArray(peerIds) ? peerIds : [peerIds];
-    this.textTargetPeerIds = targets;
-    if (targets.length > 1) {
-      this.el.sendTextTitle.textContent = t('sendTextMultiTitle', { count: targets.length });
-    } else {
-      const singleName = peerName || this.peerElements.get(targets[0])?.nameEl.textContent || 'Peer';
-      this.el.sendTextTitle.textContent = t('sendTextTitle', { name: singleName });
-    }
-    this.el.inputSendText.value = '';
-    this.openModal('modal-send-text');
-    setTimeout(() => this.el.inputSendText.focus(), 40);
-  }
-
-  showReceivedText(peerName, text) {
-    this.el.recvTextTitle.textContent = t('receivedTextTitle', { name: peerName });
-    const box = this.el.recvTextContent;
-    box.innerHTML = '';
-
-    // Safe DOM-based linkification (no XSS)
-    const urlRegex = /(https?:\/\/[^\s<>"{}|\\^`[\]]+)/gi;
-    let lastIndex = 0;
-    let match;
-    while ((match = urlRegex.exec(text)) !== null) {
-      if (match.index > lastIndex) {
-        box.appendChild(document.createTextNode(text.slice(lastIndex, match.index)));
-      }
-      const url = match[0];
-      const a = document.createElement('a');
-      a.href = url;
-      a.target = '_blank';
-      a.rel = 'noopener noreferrer';
-      a.textContent = url;
-      box.appendChild(a);
-      lastIndex = match.index + url.length;
-    }
-    if (lastIndex < text.length) {
-      box.appendChild(document.createTextNode(text.slice(lastIndex)));
-    }
-
-    this.openModal('modal-recv-text');
-  }
-
   showIncomingOffer(peerName, offer) {
     this.clearIncomingOffer();
     this.activeOffer = offer;
@@ -968,7 +882,7 @@ export class UIController {
       info.append(nameEl, sizeEl);
 
       const dlBtn = document.createElement('a');
-      dlBtn.className = 'btn btn-primary-soft btn-sm';
+      dlBtn.className = 'btn btn-primary btn-sm received-dl-btn';
       dlBtn.href = url;
       dlBtn.download = f.name;
       dlBtn.textContent = t('download');
@@ -976,6 +890,29 @@ export class UIController {
       item.append(info, dlBtn);
       this.el.receivedFileList.appendChild(item);
     });
+
+    // Primary footer Download button when receiving a single file (extra clear on iOS)
+    if (files.length === 1 && this.receivedObjectUrls[0]) {
+      this.el.btnDownloadSingle.href = this.receivedObjectUrls[0];
+      this.el.btnDownloadSingle.download = files[0].name;
+      this.el.btnDownloadSingle.textContent = t('download');
+      this.el.btnDownloadSingle.classList.remove('hidden');
+    } else {
+      this.el.btnDownloadSingle.classList.add('hidden');
+    }
+
+    // Show native Share/Save button on iOS/mobile when file sharing is supported
+    let canNativeShare = false;
+    if (typeof navigator.canShare === 'function' && files.length > 0 && totalSize < 250 * 1024 * 1024) {
+      try {
+        const probe = files.map((f) => new File([f.blob], f.name, { type: f.mime || 'application/octet-stream' }));
+        canNativeShare = navigator.canShare({ files: probe });
+      } catch {
+        canNativeShare = false;
+      }
+    }
+    this.el.btnShareReceived.classList.toggle('hidden', !canNativeShare);
+    this.el.btnShareReceived.textContent = t('saveOrShare');
 
     const showZip = files.length >= 2 && totalSize < MAX_ZIP_BYTES;
     this.el.btnDownloadZip.classList.toggle('hidden', !showZip);

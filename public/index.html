@@ -43,15 +43,6 @@
           <span id="room-count-badge" class="count-badge hidden">0</span>
         </button>
 
-        <button id="btn-install" class="btn btn-ghost hidden" type="button" data-i18n-title="installPwa">
-          <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-            <polyline points="7 10 12 15 17 10"/>
-            <line x1="12" y1="15" x2="12" y2="3"/>
-          </svg>
-          <span class="btn-label" data-i18n="installPwa">Cài đặt</span>
-        </button>
-
         <button id="btn-lang" class="btn btn-icon" type="button" data-i18n-title="langToggle" aria-label="Language">
           <span id="lang-label">VI</span>
         </button>
@@ -83,7 +74,6 @@
       <span id="selection-count" class="selection-count"></span>
       <div class="selection-actions">
         <button id="btn-send-selected-files" type="button" class="btn btn-primary btn-sm" data-i18n="sendFiles">Gửi tệp</button>
-        <button id="btn-send-selected-text" type="button" class="btn btn-primary-soft btn-sm" data-i18n="sendText">Gửi tin nhắn</button>
         <button id="btn-select-all" type="button" class="btn btn-ghost btn-sm" data-i18n="selectAll">Chọn tất cả</button>
         <button id="btn-clear-selection" type="button" class="btn btn-ghost btn-sm" data-i18n="clearSelection">Bỏ chọn</button>
       </div>
@@ -98,7 +88,6 @@
       <section id="empty-state" class="empty-state">
         <h1 class="empty-title" data-i18n="scanningTitle">Đang tìm thiết bị xung quanh...</h1>
         <p class="empty-subtitle" data-i18n="scanningSubtitle">Mở trang này trên thiết bị khác cùng mạng Wi‑Fi / LAN, hoặc tạo phòng để kết nối khác mạng.</p>
-        <button id="btn-empty-rooms" class="btn btn-primary" type="button" data-i18n="roomsBtn">Phòng / Khác mạng</button>
       </section>
 
       <!-- Peers Grid -->
@@ -118,6 +107,8 @@
             <span class="radar-ring r8"></span>
             <span class="radar-ring r9"></span>
             <span class="radar-ring r10"></span>
+            <span class="radar-ring r11"></span>
+            <span class="radar-ring r12"></span>
           </div>
           <div class="you-avatar" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -243,40 +234,6 @@
     </div>
   </div>
 
-  <!-- Send Text Modal -->
-  <div id="modal-send-text" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="send-text-title">
-    <div class="modal-card">
-      <div class="modal-header">
-        <h2 id="send-text-title">Gửi tin nhắn</h2>
-        <button class="btn-close" type="button" data-close-modal="modal-send-text" aria-label="Close">&times;</button>
-      </div>
-      <form id="form-send-text" class="modal-body stack">
-        <textarea id="input-send-text" class="textarea" rows="4" required data-i18n-placeholder="sendTextPlaceholder" placeholder="Nhập tin nhắn hoặc dán liên kết..."></textarea>
-        <div class="modal-actions">
-          <button type="button" class="btn btn-ghost" data-close-modal="modal-send-text" data-i18n="cancel">Hủy</button>
-          <button type="submit" class="btn btn-primary" data-i18n="sendBtn">Gửi</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- Received Text Modal -->
-  <div id="modal-recv-text" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="recv-text-title">
-    <div class="modal-card">
-      <div class="modal-header">
-        <h2 id="recv-text-title">Tin nhắn</h2>
-        <button class="btn-close" type="button" data-close-modal="modal-recv-text" aria-label="Close">&times;</button>
-      </div>
-      <div class="modal-body stack">
-        <div id="recv-text-content" class="received-text-box"></div>
-        <div class="modal-actions">
-          <button type="button" class="btn btn-ghost" data-close-modal="modal-recv-text" data-i18n="close">Đóng</button>
-          <button id="btn-copy-recv-text" type="button" class="btn btn-primary" data-i18n="copyText">Sao chép</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
   <!-- Incoming File Offer Modal -->
   <div id="modal-offer" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="offer-title">
     <div class="modal-card">
@@ -304,8 +261,10 @@
       </div>
       <div class="modal-body stack">
         <div id="received-file-list" class="received-list"></div>
-        <div class="modal-actions">
+        <div class="modal-actions received-modal-actions">
           <button type="button" class="btn btn-ghost" data-close-modal="modal-received" data-i18n="close">Đóng</button>
+          <button id="btn-share-received" type="button" class="btn btn-primary-soft hidden" data-i18n="saveOrShare">Lưu / Chia sẻ</button>
+          <a id="btn-download-single" class="btn btn-primary hidden" data-i18n="download">Tải về</a>
           <button id="btn-download-zip" type="button" class="btn btn-primary hidden" data-i18n="downloadAllZip">Tải tất cả (.zip)</button>
         </div>
       </div>

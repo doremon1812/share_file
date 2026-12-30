@@ -1,4 +1,4 @@
-import { detectDevice, getSavedName, saveName, getSavedTheme, saveTheme } from './device.js';
+import { detectDevice, getOrCreateFixedDeviceName, saveName, getSavedTheme, saveTheme } from './device.js';
 import { t, getLang, setLang, applyI18n } from './i18n.js';
 import { playNotify, playDone, playError } from './sound.js';
 import { SignalingClient } from './signaling.js';
@@ -6,17 +6,20 @@ import { PeerSession } from './peer.js';
 import { TransferManager } from './transfer.js';
 import { UIController } from './ui.js';
 
-const SESSION_ROOMS_KEY = 'pd.rooms';
+const SAVED_ROOMS_KEY = 'pd.rooms';
 
 const deviceInfo = detectDevice();
 let myId = null;
-let myName = getSavedName();
+let myName = getOrCreateFixedDeviceName(deviceInfo);
 let iceServers = [];
 let relayEnabled = false;
-let deferredInstallPrompt = null;
 
 // Active code rooms: code -> { code, roomId, hasPassword, password }
 const activeRooms = new Map();
+// Saved rooms currently being auto-restored after reconnect/reload: lowercase code -> { code, password }
+const autoRestoringRooms = new Map();
+// Silent auto-recreate tracking so restoring a room does not pop up the Create Room modal
+const silentRecreateCodes = new Set();
 // Discovered peers: peerId -> { id, name, deviceType, browser, os, rooms: Map<roomId, {roomType, code}>, transport }
 const peers = new Map();
 // Active peer transport sessions: peerId -> PeerSession
@@ -24,9 +27,17 @@ const sessions = new Map();
 // Pending URL ?room=CODE to auto-join after welcome
 let pendingUrlRoom = null;
 
-function loadSavedSessionRooms() {
+function loadSavedRooms() {
   try {
-    const raw = sessionStorage.getItem(SESSION_ROOMS_KEY);
+    let raw = localStorage.getItem(SAVED_ROOMS_KEY);
+    if (!raw) {
+      // One-time migration from legacy sessionStorage
+      raw = sessionStorage.getItem(SAVED_ROOMS_KEY);
+      if (raw) {
+        localStorage.setItem(SAVED_ROOMS_KEY, raw);
+        sessionStorage.removeItem(SAVED_ROOMS_KEY);
+      }
+    }
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
@@ -35,13 +46,13 @@ function loadSavedSessionRooms() {
   }
 }
 
-function persistSessionRooms() {
+function persistSavedRooms() {
   try {
     const list = Array.from(activeRooms.values()).map((r) => ({
       code: r.code,
       password: r.password || ''
     }));
-    sessionStorage.setItem(SESSION_ROOMS_KEY, JSON.stringify(list));
+    localStorage.setItem(SAVED_ROOMS_KEY, JSON.stringify(list));
   } catch {}
 }
 
@@ -87,15 +98,6 @@ const ui = new UIController({
     ui.renderActiveRooms(Array.from(activeRooms.values()));
     ui.setWsStatus(signaling.isOpen ? 'connected' : 'reconnecting');
   },
-  async onInstallPwa() {
-    if (!deferredInstallPrompt) return;
-    deferredInstallPrompt.prompt();
-    try {
-      await deferredInstallPrompt.userChoice;
-    } catch {}
-    deferredInstallPrompt = null;
-    ui.setInstallVisible(false);
-  },
   onCreateRoom(name, password) {
     pendingRoomPasswords.set('__CREATE__', password || '');
     signaling.send({ type: 'room-create', name: name || '', password: password || '' });
@@ -117,23 +119,6 @@ const ui = new UIController({
     }
     for (const pid of targets) {
       transfer.sendFiles(pid, fileArray);
-    }
-  },
-  async onSendText(peerIds, text) {
-    const targets = Array.isArray(peerIds) ? peerIds : [peerIds];
-    if (!targets.length) return;
-    const results = await Promise.allSettled(
-      targets.map((pid) => transfer.sendText(pid, text))
-    );
-    const okCount = results.filter((r) => r.status === 'fulfilled').length;
-    if (okCount === 0) {
-      ui.showToast(t('errGeneric'), true);
-      playError();
-    } else if (targets.length > 1) {
-      ui.showToast(t('toastTextSentMulti', { count: okCount }));
-    } else {
-      const peer = peers.get(targets[0]);
-      ui.showToast(t('toastTextSent', { name: peer?.name || '' }));
     }
   },
   onCancelTransfer(peerId) {
@@ -163,25 +148,9 @@ ui.setThemeUI(currentTheme);
 ui.setLangUI();
 applyI18n();
 
-window.addEventListener('beforeinstallprompt', (e) => {
-  e.preventDefault();
-  deferredInstallPrompt = e;
-  ui.setInstallVisible(true);
-});
-
-window.addEventListener('appinstalled', () => {
-  deferredInstallPrompt = null;
-  ui.setInstallVisible(false);
-});
-
 // Transfer Manager
 const transfer = new TransferManager({
   getPeerSession: (peerId) => ensurePeerSession(peerId),
-  onTextReceived(peerId, text) {
-    const peer = peers.get(peerId);
-    playNotify();
-    ui.showReceivedText(peer?.name || 'Peer', text);
-  },
   onIncomingOffer(peerId, offer) {
     const peer = peers.get(peerId);
     playNotify();
@@ -329,13 +298,16 @@ const signaling = new SignalingClient({
         relayEnabled = Boolean(msg.relay);
         ui.setMyInfo({ name: myName, browser: deviceInfo.browser, os: deviceInfo.os });
 
-        // Rejoin saved code rooms from sessionStorage on connect/reconnect
-        const savedRooms = loadSavedSessionRooms();
+        // Rejoin saved code rooms from localStorage on connect/reconnect
+        const savedRooms = loadSavedRooms();
         activeRooms.clear();
+        autoRestoringRooms.clear();
         ui.renderActiveRooms([]);
         for (const r of savedRooms) {
           if (r.code) {
-            pendingRoomPasswords.set(r.code.toLowerCase(), r.password || '');
+            const key = r.code.toLowerCase();
+            pendingRoomPasswords.set(key, r.password || '');
+            autoRestoringRooms.set(key, { code: r.code, password: r.password || '' });
             signaling.send({ type: 'room-join', code: r.code, password: r.password || '' });
           }
         }
@@ -344,7 +316,7 @@ const signaling = new SignalingClient({
         if (pendingUrlRoom) {
           const code = pendingUrlRoom;
           pendingUrlRoom = null;
-          if (!savedRooms.some((r) => r.code === code)) {
+          if (!savedRooms.some((r) => (r.code || '').toLowerCase() === code.toLowerCase())) {
             signaling.send({ type: 'room-join', code, password: '' });
           }
         }
@@ -382,7 +354,10 @@ const signaling = new SignalingClient({
       }
 
       case 'room-created': {
-        const pwd = pendingRoomPasswords.get('__CREATE__') || '';
+        const key = (msg.code || '').toLowerCase();
+        const isSilent = silentRecreateCodes.delete(key);
+        const pwd = pendingRoomPasswords.get(key) ?? pendingRoomPasswords.get('__CREATE__') ?? '';
+        pendingRoomPasswords.delete(key);
         pendingRoomPasswords.delete('__CREATE__');
         activeRooms.set(msg.code, {
           code: msg.code,
@@ -390,15 +365,18 @@ const signaling = new SignalingClient({
           hasPassword: Boolean(msg.hasPassword),
           password: pwd
         });
-        persistSessionRooms();
+        persistSavedRooms();
         ui.renderActiveRooms(Array.from(activeRooms.values()));
-        ui.showCreatedRoom(msg.code, Boolean(msg.hasPassword));
-        ui.showToast(t('toastRoomCreated', { code: msg.code }));
+        if (!isSilent) {
+          ui.showCreatedRoom(msg.code, Boolean(msg.hasPassword));
+          ui.showToast(t('toastRoomCreated', { code: msg.code }));
+        }
         break;
       }
 
       case 'room-joined': {
         const key = (msg.code || '').toLowerCase();
+        const wasAutoRestoring = autoRestoringRooms.delete(key);
         const pwd = pendingRoomPasswords.get(key) ?? pendingRoomPasswords.get(msg.code) ?? '';
         pendingRoomPasswords.delete(key);
         pendingRoomPasswords.delete(msg.code);
@@ -409,18 +387,20 @@ const signaling = new SignalingClient({
           hasPassword: Boolean(msg.hasPassword),
           password: pwd
         });
-        persistSessionRooms();
+        persistSavedRooms();
         ui.renderActiveRooms(Array.from(activeRooms.values()));
-        if (!already) {
+        if (!already && !wasAutoRestoring) {
           ui.showToast(t('toastRoomJoined', { code: msg.code }));
         }
-        ui.closeModal('modal-room');
+        if (!wasAutoRestoring) {
+          ui.closeModal('modal-room');
+        }
         break;
       }
 
       case 'room-left': {
         activeRooms.delete(msg.code);
-        persistSessionRooms();
+        persistSavedRooms();
         ui.renderActiveRooms(Array.from(activeRooms.values()));
         for (const pid of Array.from(peers.keys())) {
           removePeerFromRoom(pid, msg.roomId);
@@ -445,13 +425,28 @@ const signaling = new SignalingClient({
       case 'error': {
         playError();
         switch (msg.code) {
-          case 'ROOM_NOT_FOUND':
+          case 'ROOM_NOT_FOUND': {
+            const key = (msg.roomCode || '').toLowerCase();
+            const saved = autoRestoringRooms.get(key);
+            if (saved) {
+              // Server restarted / lost ephemeral state -> silently recreate saved room with same name & password
+              autoRestoringRooms.delete(key);
+              silentRecreateCodes.add(key);
+              pendingRoomPasswords.set(key, saved.password || '');
+              signaling.send({
+                type: 'room-create',
+                name: saved.code,
+                password: saved.password || ''
+              });
+              break;
+            }
             if (msg.roomCode) {
               activeRooms.delete(msg.roomCode);
-              persistSessionRooms();
+              persistSavedRooms();
             }
             ui.showToast(t('errRoomNotFound', { code: msg.roomCode || '' }), true);
             break;
+          }
           case 'ROOM_EXISTS':
             ui.showToast(t('errRoomExists', { code: msg.roomCode || '' }), true);
             break;

@@ -1,4 +1,6 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 
 export const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const CODE_LENGTH = 6;
@@ -50,13 +52,83 @@ function generateCode() {
 }
 
 export class RoomManager {
-  constructor({ now = () => Date.now(), maxRoomPeers = 10, roomTtlMs = 5 * 60 * 1000 } = {}) {
+  constructor({
+    now = () => Date.now(),
+    maxRoomPeers = 10,
+    roomTtlMs = 0,
+    persistFile = null,
+  } = {}) {
     this.now = now;
     this.maxRoomPeers = maxRoomPeers;
     this.roomTtlMs = roomTtlMs;
+    this.persistFile = persistFile || null;
     this.peers = new Map();
     this.rooms = new Map();
     this.peerRooms = new Map();
+    this._loadPersistedRooms();
+  }
+
+  _loadPersistedRooms() {
+    if (!this.persistFile) return;
+    try {
+      if (!fs.existsSync(this.persistFile)) return;
+      const raw = fs.readFileSync(this.persistFile, 'utf8');
+      const list = JSON.parse(raw);
+      if (!Array.isArray(list)) return;
+      for (const item of list) {
+        if (!item || typeof item.code !== 'string') continue;
+        const clean = sanitizeRoomName(item.code);
+        if (!isValidRoomName(clean)) continue;
+        const roomId = `code:${normalizeRoomKey(clean)}`;
+        let passwordHash = null;
+        if (
+          item.passwordHash &&
+          typeof item.passwordHash.salt === 'string' &&
+          typeof item.passwordHash.hash === 'string'
+        ) {
+          passwordHash = {
+            salt: Buffer.from(item.passwordHash.salt, 'hex'),
+            hash: Buffer.from(item.passwordHash.hash, 'hex'),
+          };
+        }
+        this.rooms.set(roomId, {
+          id: roomId,
+          type: 'code',
+          code: clean,
+          passwordHash,
+          peers: new Set(),
+          createdAt: Number(item.createdAt) || this.now(),
+          emptySince: null,
+        });
+      }
+    } catch {
+      // Ignore corrupt/unreadable persist file and start clean
+    }
+  }
+
+  _savePersistedRooms() {
+    if (!this.persistFile) return;
+    try {
+      const dir = path.dirname(this.persistFile);
+      fs.mkdirSync(dir, { recursive: true });
+      const data = [];
+      for (const room of this.rooms.values()) {
+        if (room.type !== 'code') continue;
+        data.push({
+          code: room.code,
+          createdAt: room.createdAt,
+          passwordHash: room.passwordHash
+            ? {
+                salt: room.passwordHash.salt.toString('hex'),
+                hash: room.passwordHash.hash.toString('hex'),
+              }
+            : null,
+        });
+      }
+      fs.writeFileSync(this.persistFile, JSON.stringify(data, null, 2), 'utf8');
+    } catch {
+      // Non-fatal if filesystem is read-only
+    }
   }
 
   addPeer(peer) {
@@ -193,6 +265,7 @@ export class RoomManager {
 
     this.rooms.set(roomId, room);
     this.peerRooms.get(peerId).add(roomId);
+    this._savePersistedRooms();
 
     return { ok: true, code, roomId, hasPassword };
   }
@@ -322,6 +395,7 @@ export class RoomManager {
   }
 
   cleanupExpiredRooms() {
+    if (this.roomTtlMs <= 0) return 0;
     const current = this.now();
     let removed = 0;
     for (const [roomId, room] of this.rooms.entries()) {
@@ -335,6 +409,7 @@ export class RoomManager {
         removed++;
       }
     }
+    if (removed > 0) this._savePersistedRooms();
     return removed;
   }
 }

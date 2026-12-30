@@ -30,6 +30,7 @@ export function attachSignaling(server, config) {
   const rooms = new RoomManager({
     maxRoomPeers: config.maxRoomPeers,
     roomTtlMs: config.roomTtlMs,
+    persistFile: config.roomsFile || null,
   });
 
   const sockets = new Map();

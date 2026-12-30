@@ -1,5 +1,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { RoomManager, CODE_LENGTH } from '../src/rooms.js';
 
 describe('src/rooms.js RoomManager', () => {
@@ -119,5 +122,29 @@ describe('src/rooms.js RoomManager', () => {
     assert.equal(left.ok, true);
     assert.equal(left.wasMember, true);
     assert.equal(rm.shareRoom('p1', 'p2'), false);
+  });
+
+  it('persists room names & passwords to disk and keeps empty rooms when roomTtlMs=0', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pairdrop-rooms-'));
+    const file = path.join(tmpDir, 'rooms.json');
+    try {
+      const rm1 = new RoomManager({ roomTtlMs: 0, persistFile: file });
+      rm1.addPeer({ id: 'p1', name: 'A' });
+      const created = rm1.createCodeRoom('p1', 'matkhau123', 'Phòng Cố Định');
+      assert.equal(created.ok, true);
+      rm1.leaveCodeRoom('p1', 'Phòng Cố Định');
+      assert.equal(rm1.cleanupExpiredRooms(), 0);
+
+      // Simulate server restart by creating a new RoomManager reading the same file
+      const rm2 = new RoomManager({ roomTtlMs: 0, persistFile: file });
+      rm2.addPeer({ id: 'p2', name: 'B' });
+      assert.equal(rm2.joinCodeRoom('p2', 'phong co dinh', 'wrong').error, 'BAD_PASSWORD');
+      const joined = rm2.joinCodeRoom('p2', 'phong co dinh', 'matkhau123');
+      assert.equal(joined.ok, true);
+      assert.equal(joined.code, 'Phòng Cố Định');
+      assert.equal(joined.hasPassword, true);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 });

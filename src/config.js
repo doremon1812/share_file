@@ -1,3 +1,5 @@
+import path from 'node:path';
+
 const DEFAULT_STUN_URLS = [
   'stun:stun.l.google.com:19302',
   'stun:stun.cloudflare.com:3478',
@@ -40,7 +42,12 @@ export function loadConfig(env = process.env) {
   const turnCredential = env.TURN_CREDENTIAL ? String(env.TURN_CREDENTIAL) : '';
   const relayEnabled = env.RELAY_ENABLED !== 'false';
   const maxRoomPeers = parseIntEnv(env.MAX_ROOM_PEERS, 10, { min: 2 });
-  const roomTtlMs = parseIntEnv(env.ROOM_TTL_MS, 5 * 60 * 1000, { min: 1000 });
+  // 0 = rooms persist indefinitely without expiring when empty
+  const roomTtlMs = parseIntEnv(env.ROOM_TTL_MS, 0, { min: 0 });
+  const roomsFile =
+    env.ROOMS_FILE === 'none' || env.ROOMS_FILE === ''
+      ? null
+      : env.ROOMS_FILE || path.join(process.cwd(), 'data', 'rooms.json');
 
   return {
     port,
@@ -53,6 +60,7 @@ export function loadConfig(env = process.env) {
     relayEnabled,
     maxRoomPeers,
     roomTtlMs,
+    roomsFile,
   };
 }
 
