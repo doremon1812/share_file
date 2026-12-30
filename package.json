@@ -1,0 +1,20 @@
+{
+  "name": "pairdrop-web",
+  "version": "1.0.0",
+  "description": "Local & cross-network WebRTC P2P file sharing web app (PairDrop-style)",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "jsqr": "^1.4.0",
+    "qrcode-generator": "^1.4.4",
+    "ws": "^8.18.0"
+  }
+}

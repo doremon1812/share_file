@@ -1,0 +1,25 @@
+{
+  "name": "PairDrop VN — Chia sẻ file P2P",
+  "short_name": "PairDrop VN",
+  "description": "Chia sẻ tệp và tin nhắn ngang hàng (P2P) nhanh chóng trong mạng LAN hoặc qua mã phòng.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0f172a",
+  "theme_color": "#3b82f6",
+  "icons": [
+    {
+      "src": "/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/maskable.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}

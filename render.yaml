@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: pairdrop-web
+    runtime: node
+    plan: free
+    buildCommand: npm install --omit=dev
+    startCommand: node server.js
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: TRUST_PROXY
+        value: "true"
+      - key: RELAY_ENABLED
+        value: "true"
