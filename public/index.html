@@ -224,6 +224,35 @@
     </div>
   </div>
 
+  <!-- Send Files (Drag & Drop) Modal for PC / Laptop -->
+  <div id="modal-send-files" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="send-files-title">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <h2 id="send-files-title" data-i18n="sendFiles">Gửi tệp</h2>
+        <button class="btn-close" type="button" data-close-modal="modal-send-files" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body stack">
+        <div id="send-dropzone" class="dropzone" tabindex="0" role="button" aria-label="Chọn hoặc kéo thả tệp">
+          <svg class="dropzone-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="17 8 12 3 7 8"/>
+            <line x1="12" y1="3" x2="12" y2="15"/>
+          </svg>
+          <div class="dropzone-title" data-i18n="dropzoneTitle">Kéo thả tệp vào đây</div>
+          <div class="dropzone-sub" data-i18n="dropzoneSubtitle">hoặc nhấn để chọn tệp từ máy tính (hỗ trợ nhiều tệp cùng lúc)</div>
+        </div>
+
+        <ul id="send-files-list" class="file-list hidden"></ul>
+
+        <div class="modal-actions">
+          <button id="btn-clear-staged" type="button" class="btn btn-ghost hidden" data-i18n="clearFiles">Xóa hết</button>
+          <button type="button" class="btn btn-ghost" data-close-modal="modal-send-files" data-i18n="cancel">Hủy</button>
+          <button id="btn-confirm-send-files" type="button" class="btn btn-primary" disabled data-i18n="sendFiles">Gửi tệp</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Incoming File Offer Modal -->
   <div id="modal-offer" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="offer-title">
     <div class="modal-card">

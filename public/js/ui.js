@@ -20,6 +20,8 @@ export class UIController {
     this.handlers = handlers;
     this.selectedPeerIds = new Set();
     this.filePickerPeerIds = [];
+    this.sendModalPeerIds = [];
+    this.stagedFiles = [];
     this.activeOffer = null;
     this.offerCountdownTimer = null;
     this.receivedObjectUrls = [];
@@ -88,6 +90,14 @@ export class UIController {
       btnStopCamera: document.getElementById('btn-stop-camera'),
       modalActiveRooms: document.getElementById('modal-active-rooms'),
 
+      // Send files (drag & drop) modal
+      modalSendFiles: document.getElementById('modal-send-files'),
+      sendFilesTitle: document.getElementById('send-files-title'),
+      sendDropzone: document.getElementById('send-dropzone'),
+      sendFilesList: document.getElementById('send-files-list'),
+      btnClearStaged: document.getElementById('btn-clear-staged'),
+      btnConfirmSendFiles: document.getElementById('btn-confirm-send-files'),
+
       // Offer & Received modals
       modalOffer: document.getElementById('modal-offer'),
       offerTitle: document.getElementById('offer-title'),
@@ -122,7 +132,7 @@ export class UIController {
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
         let closedAny = false;
-        ['modal-rename', 'modal-room', 'modal-received'].forEach((id) => {
+        ['modal-rename', 'modal-room', 'modal-send-files', 'modal-received'].forEach((id) => {
           const el = document.getElementById(id);
           if (el && !el.classList.contains('hidden')) {
             this.closeModal(id);
@@ -159,11 +169,78 @@ export class UIController {
 
     // File picker
     this.el.filePicker.addEventListener('change', () => {
-      if (this.filePickerPeerIds.length && this.el.filePicker.files?.length) {
-        this.handlers.onSendFiles?.([...this.filePickerPeerIds], this.el.filePicker.files);
+      if (this.el.filePicker.files?.length) {
+        if (!this.el.modalSendFiles.classList.contains('hidden')) {
+          this._addStagedFiles(this.el.filePicker.files);
+        } else if (this.filePickerPeerIds.length) {
+          this.handlers.onSendFiles?.([...this.filePickerPeerIds], this.el.filePicker.files);
+        }
       }
       this.el.filePicker.value = '';
       this.filePickerPeerIds = [];
+    });
+
+    // Send files modal (drag & drop + click + paste)
+    this.el.sendDropzone.addEventListener('click', () => {
+      this.el.filePicker.click();
+    });
+
+    this.el.sendDropzone.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        this.el.filePicker.click();
+      }
+    });
+
+    const onModalDragOver = (e) => {
+      if (!this._hasFiles(e)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      this.el.sendDropzone.classList.add('drag-over');
+    };
+
+    const onModalDragLeave = (e) => {
+      if (!this.el.modalSendFiles.contains(e.relatedTarget)) {
+        this.el.sendDropzone.classList.remove('drag-over');
+      }
+    };
+
+    const onModalDrop = (e) => {
+      if (!this._hasFiles(e)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      this.el.sendDropzone.classList.remove('drag-over');
+      this.dragDepth = 0;
+      this._updateGlobalDragState(false);
+      if (e.dataTransfer?.files?.length) {
+        this._addStagedFiles(e.dataTransfer.files);
+      }
+    };
+
+    this.el.modalSendFiles.addEventListener('dragover', onModalDragOver);
+    this.el.modalSendFiles.addEventListener('dragleave', onModalDragLeave);
+    this.el.modalSendFiles.addEventListener('drop', onModalDrop);
+
+    window.addEventListener('paste', (e) => {
+      if (this.el.modalSendFiles.classList.contains('hidden')) return;
+      const files = e.clipboardData?.files;
+      if (files && files.length) {
+        e.preventDefault();
+        this._addStagedFiles(files);
+      }
+    });
+
+    this.el.btnClearStaged.addEventListener('click', () => {
+      this.stagedFiles = [];
+      this._renderStagedFiles();
+    });
+
+    this.el.btnConfirmSendFiles.addEventListener('click', () => {
+      if (!this.stagedFiles.length || !this.sendModalPeerIds.length) return;
+      const targets = [...this.sendModalPeerIds];
+      const files = [...this.stagedFiles];
+      this.closeModal('modal-send-files');
+      this.handlers.onSendFiles?.(targets, files);
     });
 
     // Room modal tabs
@@ -303,6 +380,7 @@ export class UIController {
     // Global drag & drop
     window.addEventListener('dragenter', (e) => {
       if (!this._hasFiles(e)) return;
+      if (!this.el.modalSendFiles.classList.contains('hidden')) return;
       e.preventDefault();
       this.dragDepth++;
       this._updateGlobalDragState(true);
@@ -324,6 +402,7 @@ export class UIController {
       e.preventDefault();
       this.dragDepth = 0;
       this._updateGlobalDragState(false);
+      if (!this.el.modalSendFiles.classList.contains('hidden')) return;
       if (e.target.closest('.peer-card')) return; // handled by peer card
       const files = e.dataTransfer?.files;
       if (files && files.length) {
@@ -588,10 +667,16 @@ export class UIController {
         this.togglePeerSelection(peer.id);
         return;
       }
-      this.filePickerPeerIds = this.selectedPeerIds.has(peer.id)
+      const targets = this.selectedPeerIds.has(peer.id)
         ? Array.from(this.selectedPeerIds)
         : [peer.id];
-      this.el.filePicker.click();
+      const isDesktop = window.matchMedia?.('(hover: hover) and (pointer: fine)').matches;
+      if (isDesktop) {
+        this.openSendFilesModal(targets, nameEl.textContent);
+      } else {
+        this.filePickerPeerIds = targets;
+        this.el.filePicker.click();
+      }
     });
 
     // Drag & drop directly onto peer card
@@ -703,7 +788,76 @@ export class UIController {
       this._stopQrCamera();
     } else if (id === 'modal-received') {
       this._revokeReceivedUrls();
+    } else if (id === 'modal-send-files') {
+      this.stagedFiles = [];
+      this.sendModalPeerIds = [];
+      this.el.sendDropzone.classList.remove('drag-over');
+      this._renderStagedFiles();
     }
+  }
+
+  openSendFilesModal(peerIds, singleName) {
+    this.sendModalPeerIds = Array.isArray(peerIds) ? [...peerIds] : [peerIds];
+    this.stagedFiles = [];
+    if (this.sendModalPeerIds.length > 1) {
+      this.el.sendFilesTitle.textContent = t('sendFilesMultiTitle', { count: this.sendModalPeerIds.length });
+    } else {
+      const name = singleName || this.peerElements.get(this.sendModalPeerIds[0])?.nameEl.textContent || 'Peer';
+      this.el.sendFilesTitle.textContent = t('sendFilesTitle', { name });
+    }
+    this._renderStagedFiles();
+    this.openModal('modal-send-files');
+  }
+
+  _addStagedFiles(fileList) {
+    for (const f of Array.from(fileList || [])) {
+      if (f && typeof f.size === 'number') {
+        this.stagedFiles.push(f);
+      }
+    }
+    this._renderStagedFiles();
+  }
+
+  _renderStagedFiles() {
+    const list = this.el.sendFilesList;
+    list.innerHTML = '';
+    const count = this.stagedFiles.length;
+    list.classList.toggle('hidden', count === 0);
+    this.el.btnClearStaged.classList.toggle('hidden', count === 0);
+    this.el.btnConfirmSendFiles.disabled = count === 0;
+
+    if (count === 0) {
+      this.el.btnConfirmSendFiles.textContent = t('sendFiles');
+      return;
+    }
+
+    let total = 0;
+    this.stagedFiles.forEach((f, idx) => {
+      total += f.size;
+      const li = document.createElement('li');
+      const name = document.createElement('span');
+      name.className = 'file-list-name';
+      name.textContent = f.name;
+      const size = document.createElement('span');
+      size.className = 'file-list-size';
+      size.textContent = formatBytes(f.size);
+      const rmBtn = document.createElement('button');
+      rmBtn.type = 'button';
+      rmBtn.className = 'file-list-remove';
+      rmBtn.textContent = '×';
+      rmBtn.setAttribute('aria-label', t('cancel'));
+      rmBtn.addEventListener('click', () => {
+        this.stagedFiles.splice(idx, 1);
+        this._renderStagedFiles();
+      });
+      li.append(name, size, rmBtn);
+      list.appendChild(li);
+    });
+
+    this.el.btnConfirmSendFiles.textContent = t('sendFilesCount', {
+      count,
+      size: formatBytes(total)
+    });
   }
 
   openRoomModal(tab = 'create') {
