@@ -12,6 +12,16 @@ export class SignalingClient {
     this.closed = false;
     this.reconnectDelay = 1000;
     this.reconnectTimer = null;
+
+    if (typeof window !== 'undefined') {
+      const cleanClose = () => {
+        if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+          try { this.ws.close(1000, 'unload'); } catch {}
+        }
+      };
+      window.addEventListener('pagehide', cleanClose);
+      window.addEventListener('beforeunload', cleanClose);
+    }
   }
 
   get bufferedAmount() {
@@ -62,6 +72,7 @@ export class SignalingClient {
       const meta = this.getHelloMeta();
       this.send({
         type: 'hello',
+        deviceId: meta.deviceId || '',
         name: meta.name,
         deviceType: meta.deviceType,
         browser: meta.browser,
@@ -92,9 +103,14 @@ export class SignalingClient {
       }
     });
 
-    ws.addEventListener('close', () => {
+    ws.addEventListener('close', (event) => {
       if (this.ws !== ws) return;
       this.ws = null;
+      if (event.code === 4001) {
+        this.closed = true;
+        this.onStatus?.('disconnected');
+        return;
+      }
       if (!this.closed) {
         this.onStatus?.('reconnecting');
         this._scheduleReconnect();

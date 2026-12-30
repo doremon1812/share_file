@@ -34,6 +34,7 @@ export function attachSignaling(server, config) {
   });
 
   const sockets = new Map();
+  const deviceSockets = new Map(); // deviceId -> { peerId, ws }
   const wss = new WebSocketServer({
     server,
     path: '/ws',
@@ -138,6 +139,27 @@ export function attachSignaling(server, config) {
       if (msg.type === 'hello') {
         if (peerId) return;
 
+        const deviceId = sanitizeShort(msg.deviceId, '');
+        // Deduplicate stale/duplicate tab from the exact same deviceId
+        if (deviceId && deviceSockets.has(deviceId)) {
+          const prev = deviceSockets.get(deviceId);
+          deviceSockets.delete(deviceId);
+          if (prev && prev.peerId) {
+            sockets.delete(prev.peerId);
+            const prevLeft = rooms.removePeer(prev.peerId);
+            for (const { roomId } of prevLeft) {
+              broadcastToRoom(roomId, {
+                type: 'peer-left',
+                roomId,
+                id: prev.peerId,
+              });
+            }
+          }
+          if (prev?.ws && prev.ws !== ws && prev.ws.readyState <= WebSocket.OPEN) {
+            try { prev.ws.close(4001, 'Replaced by newer session'); } catch {}
+          }
+        }
+
         const id = generateId();
         const name = sanitizeName(msg.name) || generateName();
         const peer = rooms.addPeer({
@@ -149,7 +171,11 @@ export function attachSignaling(server, config) {
         });
 
         peerId = id;
+        ws._deviceId = deviceId;
         sockets.set(peerId, ws);
+        if (deviceId) {
+          deviceSockets.set(deviceId, { peerId, ws });
+        }
 
         const { roomId: ipRoom } = rooms.joinIpRoom(peerId, ipKey);
 
@@ -368,6 +394,12 @@ export function attachSignaling(server, config) {
 
     ws.on('close', () => {
       if (!peerId) return;
+      if (ws._deviceId) {
+        const current = deviceSockets.get(ws._deviceId);
+        if (current && current.peerId === peerId) {
+          deviceSockets.delete(ws._deviceId);
+        }
+      }
       sockets.delete(peerId);
       const leftRooms = rooms.removePeer(peerId);
       for (const { roomId } of leftRooms) {

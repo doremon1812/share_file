@@ -1,5 +1,7 @@
 const NAME_KEY = 'pd.name';
 const NAME_COOKIE = 'pd_name';
+const DEVICE_ID_KEY = 'pd.deviceId';
+const DEVICE_ID_COOKIE = 'pd_did';
 const THEME_KEY = 'pd.theme';
 
 function readCookie(name) {
@@ -125,6 +127,25 @@ export function getOrCreateFixedDeviceName(deviceInfo) {
   const suffix = hashFingerprint(`${ua}|${lang}|${cores}|${scr}|${tz}`);
   const fixedName = `${getDeviceLabel(deviceInfo)}-${suffix}`;
   return saveName(fixedName);
+}
+
+export function getOrCreateDeviceId() {
+  try {
+    const ls = (localStorage.getItem(DEVICE_ID_KEY) || '').trim();
+    if (ls) {
+      writeCookie(DEVICE_ID_COOKIE, ls);
+      return ls;
+    }
+  } catch {}
+  const ck = readCookie(DEVICE_ID_COOKIE);
+  if (ck) {
+    try { localStorage.setItem(DEVICE_ID_KEY, ck); } catch {}
+    return ck;
+  }
+  const id = generateId();
+  try { localStorage.setItem(DEVICE_ID_KEY, id); } catch {}
+  writeCookie(DEVICE_ID_COOKIE, id);
+  return id;
 }
 
 export function getSavedTheme() {

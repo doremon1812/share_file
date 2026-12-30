@@ -49,11 +49,6 @@ export class UIController {
       iconSun: document.getElementById('icon-sun'),
       iconMoon: document.getElementById('icon-moon'),
       activeRoomsBar: document.getElementById('active-rooms-bar'),
-      selectionBar: document.getElementById('selection-bar'),
-      selectionCount: document.getElementById('selection-count'),
-      btnSendSelectedFiles: document.getElementById('btn-send-selected-files'),
-      btnSelectAll: document.getElementById('btn-select-all'),
-      btnClearSelection: document.getElementById('btn-clear-selection'),
       emptyState: document.getElementById('empty-state'),
       peersGrid: document.getElementById('peers-grid'),
       dropBanner: document.getElementById('drop-banner'),
@@ -169,24 +164,6 @@ export class UIController {
       }
       this.el.filePicker.value = '';
       this.filePickerPeerIds = [];
-    });
-
-    // Multi-select bar buttons
-    this.el.btnSendSelectedFiles.addEventListener('click', () => {
-      if (!this.selectedPeerIds.size) return;
-      this.filePickerPeerIds = Array.from(this.selectedPeerIds);
-      this.el.filePicker.click();
-    });
-
-    this.el.btnSelectAll.addEventListener('click', () => {
-      for (const id of this.peerElements.keys()) {
-        this.selectedPeerIds.add(id);
-      }
-      this._syncSelectionUI();
-    });
-
-    this.el.btnClearSelection.addEventListener('click', () => {
-      this.clearSelection();
     });
 
     // Room modal tabs
@@ -402,16 +379,6 @@ export class UIController {
       refs.card.classList.toggle('selected', isSelected);
       refs.card.setAttribute('aria-selected', isSelected ? 'true' : 'false');
     }
-
-    const selCount = this.selectedPeerIds.size;
-    if (selCount === 0) {
-      this.el.selectionBar.classList.add('hidden');
-      return;
-    }
-
-    this.el.selectionCount.textContent = t('selectedCount', { count: selCount });
-    this.el.btnSelectAll.classList.toggle('hidden', selCount >= this.peerElements.size);
-    this.el.selectionBar.classList.remove('hidden');
   }
 
   setMyInfo({ name, browser, os }) {

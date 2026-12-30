@@ -56,7 +56,7 @@ html, body {
   background: var(--bg);
   color: var(--text);
   -webkit-font-smoothing: antialiased;
-  overflow-x: hidden;
+  overflow: hidden;
 }
 
 .hidden {
@@ -76,11 +76,12 @@ html, body {
 }
 
 .app-shell {
-  min-height: 100dvh;
+  height: 100dvh;
   display: flex;
   flex-direction: column;
   background-image: var(--bg-radial);
   position: relative;
+  overflow: hidden;
 }
 
 /* Header */
@@ -339,6 +340,7 @@ html, body {
 /* Radar Stage */
 .radar-stage {
   flex: 1;
+  min-height: 0;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -346,7 +348,6 @@ html, body {
   justify-content: space-between;
   padding: 28px 20px 24px;
   overflow: hidden;
-  min-height: calc(100dvh - 64px);
 }
 
 .radar-rings {
@@ -560,17 +561,24 @@ html, body {
 }
 
 .selection-bar {
+  position: fixed;
+  top: max(72px, calc(62px + env(safe-area-inset-top)));
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100vw - 24px);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 8px 14px;
+  gap: 8px 12px;
   padding: 8px 16px;
+  border-radius: 999px;
   background: var(--surface);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border-bottom: 1px solid var(--border);
-  z-index: 18;
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-lg);
+  z-index: 26;
 }
 
 .selection-count {
@@ -1407,7 +1415,6 @@ button, .peer-card, .room-chip {
     padding-left: max(12px, env(safe-area-inset-left));
     padding-right: max(12px, env(safe-area-inset-right));
     padding-bottom: max(18px, calc(12px + env(safe-area-inset-bottom)));
-    min-height: calc(100dvh - 58px);
   }
   .empty-state {
     padding: 16px 10px;
@@ -1527,7 +1534,6 @@ button, .peer-card, .room-chip {
   .radar-stage {
     padding-top: 10px;
     padding-bottom: max(10px, env(safe-area-inset-bottom));
-    min-height: calc(100dvh - 50px);
   }
   .empty-state {
     padding: 8px 12px;

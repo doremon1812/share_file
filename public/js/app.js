@@ -1,4 +1,4 @@
-import { detectDevice, getOrCreateFixedDeviceName, saveName, getSavedTheme, saveTheme } from './device.js';
+import { detectDevice, getOrCreateFixedDeviceName, getOrCreateDeviceId, saveName, getSavedTheme, saveTheme } from './device.js';
 import { t, getLang, setLang, applyI18n } from './i18n.js';
 import { playNotify, playDone, playError } from './sound.js';
 import { SignalingClient } from './signaling.js';
@@ -9,6 +9,7 @@ import { UIController } from './ui.js';
 const SAVED_ROOMS_KEY = 'pd.rooms';
 
 const deviceInfo = detectDevice();
+const myDeviceId = getOrCreateDeviceId();
 let myId = null;
 let myName = getOrCreateFixedDeviceName(deviceInfo);
 let iceServers = [];
@@ -273,6 +274,7 @@ function resetAllPeers() {
 // Signaling Client
 const signaling = new SignalingClient({
   getHelloMeta: () => ({
+    deviceId: myDeviceId,
     name: myName || '',
     deviceType: deviceInfo.deviceType,
     browser: deviceInfo.browser,
