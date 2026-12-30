@@ -108,25 +108,48 @@ const ui = new UIController({
   onLeaveRoom(code) {
     signaling.send({ type: 'room-leave', code });
   },
-  onSendFiles(peerId, files) {
-    transfer.sendFiles(peerId, files);
+  onSendFiles(peerIds, files) {
+    const targets = Array.isArray(peerIds) ? peerIds : [peerIds];
+    const fileArray = Array.from(files || []);
+    if (!targets.length || !fileArray.length) return;
+    if (targets.length > 1) {
+      ui.showToast(t('toastSendingMulti', { count: targets.length }));
+    }
+    for (const pid of targets) {
+      transfer.sendFiles(pid, fileArray);
+    }
   },
-  async onSendText(peerId, text) {
-    const peer = peers.get(peerId);
-    try {
-      await transfer.sendText(peerId, text);
-      ui.showToast(t('toastTextSent', { name: peer?.name || '' }));
-    } catch {
+  async onSendText(peerIds, text) {
+    const targets = Array.isArray(peerIds) ? peerIds : [peerIds];
+    if (!targets.length) return;
+    const results = await Promise.allSettled(
+      targets.map((pid) => transfer.sendText(pid, text))
+    );
+    const okCount = results.filter((r) => r.status === 'fulfilled').length;
+    if (okCount === 0) {
       ui.showToast(t('errGeneric'), true);
       playError();
+    } else if (targets.length > 1) {
+      ui.showToast(t('toastTextSentMulti', { count: okCount }));
+    } else {
+      const peer = peers.get(targets[0]);
+      ui.showToast(t('toastTextSent', { name: peer?.name || '' }));
     }
   },
   onCancelTransfer(peerId) {
     transfer.cancelPeerTransfer(peerId);
   },
-  onGlobalDropFiles(files) {
+  onGlobalDropFiles(files, selectedPeerIds = []) {
     if (peers.size === 0) {
       ui.showToast(t('toastNoPeers'), true);
+    } else if (selectedPeerIds.length > 0) {
+      const fileArray = Array.from(files || []);
+      if (selectedPeerIds.length > 1) {
+        ui.showToast(t('toastSendingMulti', { count: selectedPeerIds.length }));
+      }
+      for (const pid of selectedPeerIds) {
+        transfer.sendFiles(pid, fileArray);
+      }
     } else if (peers.size === 1) {
       const onlyPeerId = peers.keys().next().value;
       transfer.sendFiles(onlyPeerId, files);

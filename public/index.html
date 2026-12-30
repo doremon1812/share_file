@@ -78,6 +78,17 @@
     <!-- Active rooms strip -->
     <div id="active-rooms-bar" class="rooms-bar hidden" aria-label="Active rooms"></div>
 
+    <!-- Multi-select action bar -->
+    <div id="selection-bar" class="selection-bar hidden" aria-live="polite">
+      <span id="selection-count" class="selection-count"></span>
+      <div class="selection-actions">
+        <button id="btn-send-selected-files" type="button" class="btn btn-primary btn-sm" data-i18n="sendFiles">Gửi tệp</button>
+        <button id="btn-send-selected-text" type="button" class="btn btn-primary-soft btn-sm" data-i18n="sendText">Gửi tin nhắn</button>
+        <button id="btn-select-all" type="button" class="btn btn-ghost btn-sm" data-i18n="selectAll">Chọn tất cả</button>
+        <button id="btn-clear-selection" type="button" class="btn btn-ghost btn-sm" data-i18n="clearSelection">Bỏ chọn</button>
+      </div>
+    </div>
+
     <!-- Main Radar Stage -->
     <main id="radar-stage" class="radar-stage">
       <div class="radar-rings" aria-hidden="true">

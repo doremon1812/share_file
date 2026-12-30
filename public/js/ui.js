@@ -19,8 +19,9 @@ const FILE_ICON = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" s
 export class UIController {
   constructor(handlers) {
     this.handlers = handlers;
-    this.filePickerPeerId = null;
-    this.textTargetPeerId = null;
+    this.selectedPeerIds = new Set();
+    this.filePickerPeerIds = [];
+    this.textTargetPeerIds = [];
     this.activeOffer = null;
     this.offerCountdownTimer = null;
     this.receivedObjectUrls = [];
@@ -52,6 +53,12 @@ export class UIController {
       iconSun: document.getElementById('icon-sun'),
       iconMoon: document.getElementById('icon-moon'),
       activeRoomsBar: document.getElementById('active-rooms-bar'),
+      selectionBar: document.getElementById('selection-bar'),
+      selectionCount: document.getElementById('selection-count'),
+      btnSendSelectedFiles: document.getElementById('btn-send-selected-files'),
+      btnSendSelectedText: document.getElementById('btn-send-selected-text'),
+      btnSelectAll: document.getElementById('btn-select-all'),
+      btnClearSelection: document.getElementById('btn-clear-selection'),
       emptyState: document.getElementById('empty-state'),
       peersGrid: document.getElementById('peers-grid'),
       dropBanner: document.getElementById('drop-banner'),
@@ -132,10 +139,17 @@ export class UIController {
 
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
+        let closedAny = false;
         ['modal-rename', 'modal-room', 'modal-send-text', 'modal-recv-text', 'modal-received'].forEach((id) => {
           const el = document.getElementById(id);
-          if (el && !el.classList.contains('hidden')) this.closeModal(id);
+          if (el && !el.classList.contains('hidden')) {
+            this.closeModal(id);
+            closedAny = true;
+          }
         });
+        if (!closedAny && this.selectedPeerIds.size > 0) {
+          this.clearSelection();
+        }
       }
     });
 
@@ -165,11 +179,34 @@ export class UIController {
 
     // File picker
     this.el.filePicker.addEventListener('change', () => {
-      if (this.filePickerPeerId && this.el.filePicker.files?.length) {
-        this.handlers.onSendFiles?.(this.filePickerPeerId, this.el.filePicker.files);
+      if (this.filePickerPeerIds.length && this.el.filePicker.files?.length) {
+        this.handlers.onSendFiles?.([...this.filePickerPeerIds], this.el.filePicker.files);
       }
       this.el.filePicker.value = '';
-      this.filePickerPeerId = null;
+      this.filePickerPeerIds = [];
+    });
+
+    // Multi-select bar buttons
+    this.el.btnSendSelectedFiles.addEventListener('click', () => {
+      if (!this.selectedPeerIds.size) return;
+      this.filePickerPeerIds = Array.from(this.selectedPeerIds);
+      this.el.filePicker.click();
+    });
+
+    this.el.btnSendSelectedText.addEventListener('click', () => {
+      if (!this.selectedPeerIds.size) return;
+      this.openSendTextModal(Array.from(this.selectedPeerIds));
+    });
+
+    this.el.btnSelectAll.addEventListener('click', () => {
+      for (const id of this.peerElements.keys()) {
+        this.selectedPeerIds.add(id);
+      }
+      this._syncSelectionUI();
+    });
+
+    this.el.btnClearSelection.addEventListener('click', () => {
+      this.clearSelection();
     });
 
     // Room modal tabs
@@ -262,8 +299,8 @@ export class UIController {
     this.el.formSendText.addEventListener('submit', (e) => {
       e.preventDefault();
       const text = this.el.inputSendText.value.trim();
-      if (!text || !this.textTargetPeerId) return;
-      this.handlers.onSendText?.(this.textTargetPeerId, text);
+      if (!text || !this.textTargetPeerIds.length) return;
+      this.handlers.onSendText?.([...this.textTargetPeerIds], text);
       this.el.inputSendText.value = '';
       this.closeModal('modal-send-text');
     });
@@ -341,7 +378,7 @@ export class UIController {
       if (e.target.closest('.peer-card')) return; // handled by peer card
       const files = e.dataTransfer?.files;
       if (files && files.length) {
-        this.handlers.onGlobalDropFiles?.(files);
+        this.handlers.onGlobalDropFiles?.(files, Array.from(this.selectedPeerIds));
       }
     });
   }
@@ -360,6 +397,8 @@ export class UIController {
 
     if (count === 0) {
       this.el.dropBanner.textContent = t('toastNoPeers');
+    } else if (this.selectedPeerIds.size > 0) {
+      this.el.dropBanner.textContent = t('dropOverlaySelected', { count: this.selectedPeerIds.size });
     } else if (count === 1) {
       const first = this.peerElements.values().next().value;
       this.el.dropBanner.textContent = t('dropOverlaySingle', { name: first.nameEl.textContent });
@@ -368,6 +407,39 @@ export class UIController {
     }
     this.el.dropBanner.classList.remove('hidden');
     this.peerElements.forEach(({ card }) => card.classList.add('drag-highlight'));
+  }
+
+  togglePeerSelection(peerId) {
+    if (!this.peerElements.has(peerId)) return;
+    if (this.selectedPeerIds.has(peerId)) {
+      this.selectedPeerIds.delete(peerId);
+    } else {
+      this.selectedPeerIds.add(peerId);
+    }
+    this._syncSelectionUI();
+  }
+
+  clearSelection() {
+    this.selectedPeerIds.clear();
+    this._syncSelectionUI();
+  }
+
+  _syncSelectionUI() {
+    for (const [id, refs] of this.peerElements.entries()) {
+      const isSelected = this.selectedPeerIds.has(id);
+      refs.card.classList.toggle('selected', isSelected);
+      refs.card.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+    }
+
+    const selCount = this.selectedPeerIds.size;
+    if (selCount === 0) {
+      this.el.selectionBar.classList.add('hidden');
+      return;
+    }
+
+    this.el.selectionCount.textContent = t('selectedCount', { count: selCount });
+    this.el.btnSelectAll.classList.toggle('hidden', selCount >= this.peerElements.size);
+    this.el.selectionBar.classList.remove('hidden');
   }
 
   setMyInfo({ name, browser, os }) {
@@ -450,6 +522,7 @@ export class UIController {
       if (!ids.has(id)) {
         refs.card.remove();
         this.peerElements.delete(id);
+        this.selectedPeerIds.delete(id);
       }
     }
 
@@ -465,6 +538,7 @@ export class UIController {
     }
 
     this.el.emptyState.classList.toggle('hidden', peersMap.size > 0);
+    this._syncSelectionUI();
   }
 
   _createPeerCard(peer) {
@@ -472,6 +546,11 @@ export class UIController {
     card.className = 'peer-card';
     card.dataset.peerId = peer.id;
     card.title = t('peerClickHint');
+
+    const selectBadge = document.createElement('span');
+    selectBadge.className = 'peer-select-badge';
+    selectBadge.setAttribute('aria-hidden', 'true');
+    selectBadge.textContent = '✓';
 
     const msgBtn = document.createElement('button');
     msgBtn.type = 'button';
@@ -481,7 +560,10 @@ export class UIController {
     msgBtn.innerHTML = CHAT_ICON;
     msgBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      this.openSendTextModal(peer.id, refs.nameEl.textContent);
+      const targets = this.selectedPeerIds.has(peer.id)
+        ? Array.from(this.selectedPeerIds)
+        : [peer.id];
+      this.openSendTextModal(targets, refs.nameEl.textContent);
     });
 
     const avatarWrap = document.createElement('div');
@@ -540,25 +622,35 @@ export class UIController {
     });
 
     progressBox.append(progressText, progressBar, cancelBtn);
-    card.append(msgBtn, avatarWrap, nameEl, subEl, badgesEl, progressBox);
+    card.append(selectBadge, msgBtn, avatarWrap, nameEl, subEl, badgesEl, progressBox);
 
-    // Click -> pick files
+    // Click -> Shift+Click toggles multi-select; normal click sends to selected group if inside it, else to this peer only
     let longPressTimer = null;
     let longPressed = false;
 
-    card.addEventListener('click', () => {
+    card.addEventListener('click', (e) => {
       if (longPressed) {
         longPressed = false;
         return;
       }
-      this.filePickerPeerId = peer.id;
+      if (e.shiftKey) {
+        e.preventDefault();
+        this.togglePeerSelection(peer.id);
+        return;
+      }
+      this.filePickerPeerIds = this.selectedPeerIds.has(peer.id)
+        ? Array.from(this.selectedPeerIds)
+        : [peer.id];
       this.el.filePicker.click();
     });
 
-    // Right click -> send text
+    // Right click -> send text (to selected group if inside it, else this peer)
     card.addEventListener('contextmenu', (e) => {
       e.preventDefault();
-      this.openSendTextModal(peer.id, nameEl.textContent);
+      const targets = this.selectedPeerIds.has(peer.id)
+        ? Array.from(this.selectedPeerIds)
+        : [peer.id];
+      this.openSendTextModal(targets, nameEl.textContent);
     });
 
     // Long press on touch -> send text
@@ -566,7 +658,10 @@ export class UIController {
       longPressed = false;
       longPressTimer = setTimeout(() => {
         longPressed = true;
-        this.openSendTextModal(peer.id, nameEl.textContent);
+        const targets = this.selectedPeerIds.has(peer.id)
+          ? Array.from(this.selectedPeerIds)
+          : [peer.id];
+        this.openSendTextModal(targets, nameEl.textContent);
       }, 520);
     }, { passive: true });
 
@@ -595,7 +690,10 @@ export class UIController {
       this.dragDepth = 0;
       this._updateGlobalDragState(false);
       if (e.dataTransfer?.files?.length) {
-        this.handlers.onSendFiles?.(peer.id, e.dataTransfer.files);
+        const targets = this.selectedPeerIds.has(peer.id)
+          ? Array.from(this.selectedPeerIds)
+          : [peer.id];
+        this.handlers.onSendFiles?.(targets, e.dataTransfer.files);
       }
     });
 
@@ -742,9 +840,15 @@ export class UIController {
     this.el.cameraPreviewBox.classList.add('hidden');
   }
 
-  openSendTextModal(peerId, peerName) {
-    this.textTargetPeerId = peerId;
-    this.el.sendTextTitle.textContent = t('sendTextTitle', { name: peerName });
+  openSendTextModal(peerIds, peerName) {
+    const targets = Array.isArray(peerIds) ? peerIds : [peerIds];
+    this.textTargetPeerIds = targets;
+    if (targets.length > 1) {
+      this.el.sendTextTitle.textContent = t('sendTextMultiTitle', { count: targets.length });
+    } else {
+      const singleName = peerName || this.peerElements.get(targets[0])?.nameEl.textContent || 'Peer';
+      this.el.sendTextTitle.textContent = t('sendTextTitle', { name: singleName });
+    }
     this.el.inputSendText.value = '';
     this.openModal('modal-send-text');
     setTimeout(() => this.el.inputSendText.focus(), 40);
